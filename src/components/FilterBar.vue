@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import type { Genre } from '../data/genres'
 
 defineProps<{
   publishers: string[]
   seriesOptions: string[]
-  characters: string[]
-  decades: string[]
+  types: string[]
+  genres: Genre[]
   resultCount: number
   totalCount: number
   hasActiveFilters: boolean
@@ -14,26 +15,33 @@ defineProps<{
 const search = defineModel<string>('search', { default: '' })
 const publisher = defineModel<string>('publisher', { default: '' })
 const series = defineModel<string>('series', { default: '' })
-const character = defineModel<string>('character', { default: '' })
-const decade = defineModel<string>('decade', { default: '' })
-const sort = defineModel<string>('sort', { default: 'newest' })
+const type = defineModel<string>('type', { default: '' })
+const genre = defineModel<string>('genre', { default: '' })
+const sort = defineModel<string>('sort', { default: 'title' })
 
 defineEmits<{ clear: [] }>()
 
-// Collapsed by default on small screens so the grid is visible first;
-// always expanded (toggle hidden) on wider viewports via CSS.
-const isOpen = ref(!window.matchMedia('(max-width: 640px)').matches)
+// Always start collapsed so the list is visible first, on every viewport.
+const isOpen = ref(false)
 
 const activeFilterCount = computed(
   () =>
-    [search.value.trim(), publisher.value, series.value, character.value, decade.value].filter(
-      Boolean,
-    ).length,
+    [
+      search.value.trim(),
+      publisher.value,
+      series.value,
+      type.value,
+      genre.value,
+    ].filter(Boolean).length,
 )
+
+const toggleGenre = (id: string) => {
+  genre.value = genre.value === id ? '' : id
+}
 </script>
 
 <template>
-  <section class="filters" :class="{ 'filters--open': isOpen }" aria-label="Search and filter comics">
+  <section class="filters" :class="{ 'filters--open': isOpen }" aria-label="Search and filter the library">
     <button
       type="button"
       class="filters__toggle"
@@ -60,17 +68,17 @@ const activeFilterCount = computed(
         <input
           v-model="search"
           type="search"
-          placeholder="Title, series, character, issue…"
+          placeholder="Title, author, publisher, edition…"
           autocomplete="off"
         />
       </label>
       <label class="field">
         <span>Sort by</span>
         <select v-model="sort">
-          <option value="newest">Release date · newest</option>
-          <option value="oldest">Release date · oldest</option>
           <option value="title">Title · A–Z</option>
-          <option value="series">Series · A–Z</option>
+          <option value="edition">Series · A–Z, then edition</option>
+          <option value="author">Author · A–Z</option>
+          <option value="publisher">Publisher · A–Z</option>
         </select>
       </label>
     </div>
@@ -93,25 +101,41 @@ const activeFilterCount = computed(
       </label>
 
       <label class="field">
-        <span>Character</span>
-        <select v-model="character">
-          <option value="">All characters</option>
-          <option v-for="c in characters" :key="c" :value="c">{{ c }}</option>
+        <span>Type</span>
+        <select v-model="type">
+          <option value="">All types</option>
+          <option v-for="t in types" :key="t" :value="t">{{ t }}</option>
         </select>
       </label>
 
       <label class="field">
-        <span>Release decade</span>
-        <select v-model="decade">
-          <option value="">All decades</option>
-          <option v-for="d in decades" :key="d" :value="d">{{ d }}</option>
+        <span>Genre</span>
+        <select v-model="genre">
+          <option value="">All genres</option>
+          <option v-for="g in genres" :key="g.id" :value="g.id">{{ g.label }}</option>
         </select>
       </label>
     </div>
 
+    <div class="genre-legend" aria-label="Genre colours">
+      <span class="genre-legend__label">Colours</span>
+      <button
+        v-for="g in genres"
+        :key="g.id"
+        type="button"
+        class="genre-legend__item"
+        :class="{ 'genre-legend__item--active': genre === g.id }"
+        :aria-pressed="genre === g.id"
+        :style="{ '--chip-color': g.color, '--chip-text': g.text }"
+        @click="toggleGenre(g.id)"
+      >
+        {{ g.label }}
+      </button>
+    </div>
+
     <div class="filters__meta">
       <p role="status">
-        Showing <strong>{{ resultCount }}</strong> of {{ totalCount }} comics
+        Showing <strong>{{ resultCount }}</strong> of {{ totalCount }} items
       </p>
       <button v-if="hasActiveFilters" type="button" class="clear" @click="$emit('clear')">
         Clear all filters
@@ -127,6 +151,7 @@ const activeFilterCount = computed(
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 1rem;
+  box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   gap: 0.85rem;
@@ -176,6 +201,56 @@ const activeFilterCount = computed(
   border-color: transparent;
 }
 
+.genre-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.genre-legend__label {
+  margin-right: 0.2rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.genre-legend__item {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.18rem 0.62rem;
+  background: var(--chip-color);
+  color: var(--chip-text);
+  font: inherit;
+  font-size: 0.74rem;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+  opacity: 0.78;
+}
+
+.genre-legend__item:hover,
+.genre-legend__item:focus-visible {
+  opacity: 1;
+}
+
+.genre-legend__item:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.genre-legend__item--active {
+  opacity: 1;
+  box-shadow:
+    inset 0 0 0 1px rgb(255 255 255 / 0.22),
+    0 0 0 2px var(--accent);
+}
+
 .filters__meta {
   display: flex;
   align-items: center;
@@ -211,90 +286,81 @@ const activeFilterCount = computed(
   border-color: var(--accent);
 }
 
-/* Toggle is mobile-only; on wider screens the body is always visible. */
 .filters__toggle {
-  display: none;
+  appearance: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  width: 100%;
+  min-height: 2.6rem;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 0.2rem 0.1rem;
+}
+
+.filters__toggle:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+.filters__toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.filters__badge {
+  background: var(--accent);
+  color: #fffaf0;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border-radius: 999px;
+  padding: 0.12rem 0.55rem;
+}
+
+.filters__toggle-summary {
+  color: var(--text-muted);
+  font-size: 0.88rem;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  white-space: nowrap;
+}
+
+.filters__chevron {
+  display: inline-block;
+  transition: transform 0.18s ease;
+}
+
+.filters--open .filters__chevron {
+  transform: rotate(180deg);
 }
 
 .filters__body {
-  display: contents;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.filters:not(.filters--open) .filters__body {
+  display: none;
+}
+
+.filters:not(.filters--open) {
+  padding: 0.7rem 1rem;
 }
 
 @media (max-width: 640px) {
   .filters__row--search {
     grid-template-columns: 1fr;
-  }
-
-  .filters__toggle {
-    appearance: none;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    width: 100%;
-    min-height: 2.6rem;
-    border: 0;
-    background: transparent;
-    color: var(--text);
-    font: inherit;
-    font-size: 1rem;
-    font-weight: 700;
-    cursor: pointer;
-    padding: 0.2rem 0.1rem;
-  }
-
-  .filters__toggle:focus-visible {
-    outline: 3px solid var(--accent);
-    outline-offset: 2px;
-    border-radius: 6px;
-  }
-
-  .filters__toggle-label {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.55rem;
-  }
-
-  .filters__badge {
-    background: var(--accent);
-    color: #1a1405;
-    font-size: 0.72rem;
-    font-weight: 700;
-    border-radius: 999px;
-    padding: 0.12rem 0.55rem;
-  }
-
-  .filters__toggle-summary {
-    color: var(--text-muted);
-    font-size: 0.88rem;
-    font-weight: 600;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.4rem;
-    white-space: nowrap;
-  }
-
-  .filters__chevron {
-    display: inline-block;
-    transition: transform 0.18s ease;
-  }
-
-  .filters--open .filters__chevron {
-    transform: rotate(180deg);
-  }
-
-  .filters__body {
-    display: flex;
-    flex-direction: column;
-    gap: 0.85rem;
-  }
-
-  .filters:not(.filters--open) .filters__body {
-    display: none;
-  }
-
-  .filters:not(.filters--open) {
-    padding: 0.7rem 1rem;
   }
 }
 </style>

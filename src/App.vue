@@ -1,49 +1,56 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import ComicCard from './components/ComicCard.vue'
 import ComicDetail from './components/ComicDetail.vue'
+import ComicList from './components/ComicList.vue'
 import FilterBar from './components/FilterBar.vue'
-import { comics, decadeOf, type Comic } from './data/comics'
+import { comics, type Comic } from './data/comics'
+import { genreById, genres, type GenreId } from './data/genres'
+
+const logoSrc = `${import.meta.env.BASE_URL || '/'}logo.png`
 
 const search = ref('')
 const publisher = ref('')
 const series = ref('')
-const character = ref('')
-const decade = ref('')
-const sort = ref('newest')
+const type = ref('')
+const genre = ref('')
+const sort = ref('title')
 
 const publishers = computed(() => [...new Set(comics.map((c) => c.publisher))].sort())
 const seriesOptions = computed(() => {
   const pool = publisher.value ? comics.filter((c) => c.publisher === publisher.value) : comics
-  return [...new Set(pool.map((c) => c.series))].sort()
+  return [...new Set(pool.map((c) => c.title))].sort((a, b) => a.localeCompare(b))
 })
-const characters = computed(() =>
-  [...new Set(comics.flatMap((c) => c.characters))].sort(),
-)
-const totalSeries = computed(() => new Set(comics.map((c) => c.series)).size)
-const decades = computed(() =>
-  [...new Set(comics.map((c) => decadeOf(c.releaseDate)))].sort(),
-)
+const types = computed(() => [...new Set(comics.map((c) => c.type))].sort())
+const totalSeries = computed(() => new Set(comics.map((c) => c.title)).size)
+const authors = computed(() => [...new Set(comics.map((c) => c.author))].sort())
 
 // Keep the series filter valid when the publisher changes.
 watch(seriesOptions, (options) => {
   if (series.value && !options.includes(series.value)) series.value = ''
 })
 
+const byVolume = (a: Comic, b: Comic) => {
+  const av = Number(a.volume)
+  const bv = Number(b.volume)
+  if (Number.isNaN(av) || Number.isNaN(bv)) return a.volume.localeCompare(b.volume)
+  return av - bv
+}
+
 const filtered = computed(() => {
   const query = search.value.trim().toLowerCase()
   const result = comics.filter((comic) => {
     if (publisher.value && comic.publisher !== publisher.value) return false
-    if (series.value && comic.series !== series.value) return false
-    if (character.value && !comic.characters.includes(character.value)) return false
-    if (decade.value && decadeOf(comic.releaseDate) !== decade.value) return false
+    if (series.value && comic.title !== series.value) return false
+    if (type.value && comic.type !== type.value) return false
+    if (genre.value && !comic.genres.includes(genre.value as GenreId)) return false
     if (query) {
       const haystack = [
         comic.title,
-        comic.series,
+        comic.author,
         comic.publisher,
-        comic.issue,
-        ...comic.characters,
+        comic.volume,
+        comic.type,
+        ...comic.genres.map((id) => genreById(id).label),
       ]
         .join(' ')
         .toLowerCase()
@@ -53,14 +60,19 @@ const filtered = computed(() => {
   })
 
   switch (sort.value) {
-    case 'oldest':
-      return result.sort((a, b) => a.releaseDate.localeCompare(b.releaseDate))
-    case 'title':
-      return result.sort((a, b) => a.title.localeCompare(b.title))
-    case 'series':
-      return result.sort((a, b) => a.series.localeCompare(b.series) || Number(a.issue) - Number(b.issue))
+    case 'author':
+      return result.sort(
+        (a, b) => a.author.localeCompare(b.author) || a.title.localeCompare(b.title) || byVolume(a, b),
+      )
+    case 'publisher':
+      return result.sort(
+        (a, b) =>
+          a.publisher.localeCompare(b.publisher) || a.title.localeCompare(b.title) || byVolume(a, b),
+      )
+    case 'edition':
+      return result.sort((a, b) => a.title.localeCompare(b.title) || byVolume(a, b))
     default:
-      return result.sort((a, b) => b.releaseDate.localeCompare(a.releaseDate))
+      return result.sort((a, b) => a.title.localeCompare(b.title) || byVolume(a, b))
   }
 })
 
@@ -69,19 +81,19 @@ const hasActiveFilters = computed(
     search.value.trim() !== '' ||
     publisher.value !== '' ||
     series.value !== '' ||
-    character.value !== '' ||
-    decade.value !== '',
+    type.value !== '' ||
+    genre.value !== '',
 )
 
 const clearFilters = () => {
   search.value = ''
   publisher.value = ''
   series.value = ''
-  character.value = ''
-  decade.value = ''
+  type.value = ''
+  genre.value = ''
 }
 
-// --- Detail view (kept in the URL hash so a comic can be linked/shared) ---
+// --- Detail view (kept in the URL hash so an item can be linked/shared) ---
 const selectedId = ref<string | null>(null)
 const selected = computed(() => comics.find((c) => c.id === selectedId.value) ?? null)
 const selectedIndex = computed(() =>
@@ -89,8 +101,8 @@ const selectedIndex = computed(() =>
 )
 const positionLabel = computed(() =>
   selectedIndex.value >= 0
-    ? `Comic ${selectedIndex.value + 1} of ${filtered.value.length}`
-    : 'From your collection',
+    ? `Item ${selectedIndex.value + 1} of ${filtered.value.length}`
+    : 'From the library',
 )
 
 const setHash = (id: string | null) => {
@@ -115,9 +127,9 @@ const step = (delta: 1 | -1) => {
   if (next) openComic(next)
 }
 
-const filterByCharacter = (name: string) => {
+const filterByGenre = (id: string) => {
   closeComic()
-  character.value = name
+  genre.value = id
 }
 
 const comicFromHash = () => {
@@ -152,15 +164,16 @@ onBeforeUnmount(() => {
 <template>
   <div class="page">
     <header class="hero">
-      <p class="hero__eyebrow">The Collection</p>
-      <h1>My Comic Book Collection</h1>
-      <p class="hero__intro">
-        A gallery-style showcase of the comics on my shelves — from Golden Age
-        debuts to modern favourites. Click any cover to see it up close.
-      </p>
+      <img
+        class="hero__logo"
+        :src="logoSrc"
+        alt="Biblioteca Particular — Casa dos Gatos e Livros"
+        width="434"
+        height="392"
+      />
       <p class="hero__stats">
-        {{ comics.length }} issues · {{ publishers.length }} publishers ·
-        {{ totalSeries }} series · {{ characters.length }} characters
+        {{ comics.length }} editions · {{ publishers.length }} publishers ·
+        {{ totalSeries }} series · {{ authors.length }} authors
       </p>
     </header>
 
@@ -169,37 +182,30 @@ onBeforeUnmount(() => {
         v-model:search="search"
         v-model:publisher="publisher"
         v-model:series="series"
-        v-model:character="character"
-        v-model:decade="decade"
+        v-model:type="type"
+        v-model:genre="genre"
         v-model:sort="sort"
         :publishers="publishers"
         :series-options="seriesOptions"
-        :characters="characters"
-        :decades="decades"
+        :types="types"
+        :genres="genres"
         :result-count="filtered.length"
         :total-count="comics.length"
         :has-active-filters="hasActiveFilters"
         @clear="clearFilters"
       />
 
-      <section v-if="filtered.length" class="grid" aria-label="Comic collection">
-        <ComicCard
-          v-for="comic in filtered"
-          :key="comic.id"
-          :comic="comic"
-          @select="openComic"
-        />
-      </section>
+      <ComicList v-if="filtered.length" :comics="filtered" @select="openComic" />
 
       <div v-else class="empty">
-        <h2>No comics match those filters</h2>
-        <p>Try a different search term, or clear the filters to see the whole collection again.</p>
+        <h2>No items match those filters</h2>
+        <p>Try a different search term, or clear the filters to see the whole library again.</p>
         <button type="button" class="empty__reset" @click="clearFilters">Clear all filters</button>
       </div>
     </main>
 
     <footer class="footer">
-      <p>Personal collection showcase · Covers shown are placeholders until the real artwork is added.</p>
+      <p>Biblioteca Particular · Casa dos Gatos e Livros · Genres are colour-coded in every row.</p>
     </footer>
 
     <ComicDetail
@@ -209,47 +215,37 @@ onBeforeUnmount(() => {
       @close="closeComic"
       @prev="step(-1)"
       @next="step(1)"
-      @select-character="filterByCharacter"
+      @select-genre="filterByGenre"
     />
   </div>
 </template>
 
 <style scoped>
 .hero {
+  position: relative;
   text-align: center;
-  padding: clamp(2.5rem, 6vw, 4rem) 1.25rem 2rem;
+  padding: clamp(1.25rem, 3vw, 2rem) 1.25rem;
   background:
-    radial-gradient(ellipse 60% 90% at 50% -10%, rgb(242 180 65 / 0.18), transparent),
+    radial-gradient(ellipse 45% 90% at 50% 0%, rgb(120 142 86 / 0.14), transparent),
     var(--panel-deep);
   border-bottom: 1px solid var(--border);
+  box-shadow: inset 0 -4px 0 -3px var(--panel-deep), inset 0 -5px 0 -4px var(--border);
 }
 
-.hero__eyebrow {
-  margin: 0 0 0.6rem;
-  color: var(--accent);
-  font-weight: 700;
-  letter-spacing: 0.28em;
-  text-transform: uppercase;
-  font-size: 0.8rem;
-}
-
-.hero h1 {
-  margin: 0;
-  font-family: 'Arial Black', Arial, sans-serif;
-  font-size: clamp(2rem, 5.5vw, 3.4rem);
-  line-height: 1.1;
-  letter-spacing: 0.01em;
-}
-
-.hero__intro {
-  margin: 1rem auto 0;
-  max-width: 38rem;
-  color: var(--text-muted);
-  line-height: 1.65;
+.hero__logo {
+  display: block;
+  width: clamp(132px, 17.6vw, 176px);
+  height: auto;
+  margin: 0 auto;
+  mix-blend-mode: multiply;
+  user-select: none;
 }
 
 .hero__stats {
-  margin: 1.25rem auto 0;
+  display: inline-block;
+  margin: 0.9rem auto 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--text);
@@ -262,12 +258,6 @@ onBeforeUnmount(() => {
   display: flex;
   flex-direction: column;
   gap: 1.75rem;
-}
-
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
-  gap: 1.75rem 1.25rem;
 }
 
 .empty {
@@ -292,7 +282,7 @@ onBeforeUnmount(() => {
   appearance: none;
   border: 0;
   background: var(--accent);
-  color: #1a1405;
+  color: #fffaf0;
   font: inherit;
   font-weight: 700;
   border-radius: 999px;
@@ -310,12 +300,5 @@ onBeforeUnmount(() => {
 
 .footer p {
   margin: 0;
-}
-
-@media (max-width: 520px) {
-  .grid {
-    grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
-    gap: 1.4rem 0.9rem;
-  }
 }
 </style>

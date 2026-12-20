@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import ComicCover from './ComicCover.vue'
-import { formatReleaseDate, type Comic } from '../data/comics'
+import type { Comic } from '../data/comics'
+import { genreById } from '../data/genres'
 
 defineProps<{
   comic: Comic
@@ -11,8 +11,11 @@ defineEmits<{
   close: []
   prev: []
   next: []
-  selectCharacter: [character: string]
+  selectGenre: [genre: string]
 }>()
+
+const editionLabel = (volume: string) =>
+  volume === '' || volume === '-' ? 'Single edition' : `#${volume}`
 </script>
 
 <template>
@@ -21,67 +24,57 @@ defineEmits<{
       class="dialog"
       role="dialog"
       aria-modal="true"
-      :aria-label="`Details for ${comic.title} #${comic.issue}`"
+      :aria-label="`Details for ${comic.title} ${editionLabel(comic.volume)}`"
     >
       <button type="button" class="dialog__close" aria-label="Close details" @click="$emit('close')">
         ×
       </button>
 
-      <div class="dialog__cover">
-        <ComicCover :comic="comic" />
-        <p v-if="!comic.coverImage" class="dialog__note">Placeholder cover — artwork coming soon</p>
-      </div>
-
       <div class="dialog__body">
         <p class="dialog__position">{{ position }}</p>
-        <h2>{{ comic.title }} #{{ comic.issue }}</h2>
-        <p class="dialog__series">{{ comic.series }}</p>
+        <h2>{{ comic.title }}</h2>
+        <p class="dialog__series">{{ comic.author }} · Edition {{ editionLabel(comic.volume) }}</p>
+
+        <div class="genres">
+          <h3>Genres</h3>
+          <div class="genres__list">
+            <button
+              v-for="genreId in comic.genres"
+              :key="genreId"
+              type="button"
+              class="genre-chip"
+              :style="{
+                '--chip-color': genreById(genreId).color,
+                '--chip-text': genreById(genreId).text,
+              }"
+              :aria-label="`Filter by ${genreById(genreId).label}`"
+              @click="$emit('selectGenre', genreId)"
+            >
+              {{ genreById(genreId).label }}
+            </button>
+          </div>
+        </div>
 
         <dl class="details">
+          <div>
+            <dt>Author</dt>
+            <dd>{{ comic.author }}</dd>
+          </div>
           <div>
             <dt>Publisher</dt>
             <dd>{{ comic.publisher }}</dd>
           </div>
           <div>
-            <dt>Release date</dt>
-            <dd>{{ formatReleaseDate(comic.releaseDate) }}</dd>
+            <dt>Type</dt>
+            <dd>{{ comic.type }}</dd>
           </div>
           <div>
-            <dt>Writer</dt>
-            <dd>{{ comic.writer }}</dd>
-          </div>
-          <div>
-            <dt>Artist</dt>
-            <dd>{{ comic.artist }}</dd>
-          </div>
-          <div>
-            <dt>Condition</dt>
-            <dd>{{ comic.condition }}</dd>
+            <dt>Edition</dt>
+            <dd>{{ editionLabel(comic.volume) }}</dd>
           </div>
         </dl>
 
-        <div class="characters">
-          <h3>Characters</h3>
-          <div class="characters__list">
-            <button
-              v-for="character in comic.characters"
-              :key="character"
-              type="button"
-              class="chip"
-              :aria-label="`Filter by ${character}`"
-              @click="$emit('selectCharacter', character)"
-            >
-              {{ character }}
-            </button>
-          </div>
-        </div>
-
-        <div class="synopsis">
-          <h3>About this issue</h3>
-          <p>{{ comic.synopsis }}</p>
-        </div>
-
-        <nav class="dialog__nav" aria-label="Browse adjacent comics">
+        <nav class="dialog__nav" aria-label="Browse adjacent items">
           <button type="button" @click="$emit('prev')">← Previous</button>
           <button type="button" @click="$emit('next')">Next →</button>
         </nav>
@@ -96,7 +89,7 @@ defineEmits<{
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: rgb(0 0 0 / 0.72);
+  background: rgb(52 42 27 / 0.45);
   display: grid;
   place-items: center;
   padding: 1rem;
@@ -105,14 +98,11 @@ defineEmits<{
 
 .dialog {
   position: relative;
-  width: min(880px, 100%);
+  width: min(640px, 100%);
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 16px;
-  box-shadow: 0 28px 70px rgb(0 0 0 / 0.6);
-  display: grid;
-  grid-template-columns: minmax(240px, 340px) 1fr;
-  gap: 1.75rem;
+  box-shadow: 0 28px 70px rgb(52 42 27 / 0.3);
   padding: 1.75rem;
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
@@ -139,28 +129,38 @@ defineEmits<{
   color: var(--accent);
 }
 
-.dialog__cover {
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  align-self: start;
-}
-
-.dialog__cover :deep(.cover) {
-  border-radius: 8px;
-  box-shadow: 0 18px 40px rgb(0 0 0 / 0.5);
-}
-
-.dialog__note {
-  margin: 0;
-  text-align: center;
-  font-size: 0.82rem;
-  color: var(--text-muted);
-  font-style: italic;
-}
-
 .dialog__body {
   min-width: 0;
+}
+
+.genres {
+  margin-bottom: 1.25rem;
+}
+
+.genres__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+}
+
+.genre-chip {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.22rem 0.7rem;
+  background: var(--chip-color);
+  color: var(--chip-text);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1.5;
+  cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.22);
+}
+
+.genre-chip:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .dialog__position {
@@ -174,6 +174,7 @@ defineEmits<{
 
 .dialog__body h2 {
   margin: 0;
+  font-family: Georgia, 'Iowan Old Style', 'Palatino Linotype', 'Times New Roman', serif;
   font-size: clamp(1.5rem, 3.5vw, 2.1rem);
   line-height: 1.15;
 }
@@ -204,51 +205,12 @@ defineEmits<{
   font-weight: 600;
 }
 
-.characters h3,
-.synopsis h3 {
+.genres h3 {
   margin: 0 0 0.5rem;
   font-size: 0.9rem;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text-muted);
-}
-
-.characters {
-  margin-bottom: 1.25rem;
-}
-
-.characters__list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-}
-
-.chip {
-  appearance: none;
-  border: 1px solid var(--border);
-  background: var(--panel-deep);
-  color: var(--text);
-  font: inherit;
-  font-size: 0.88rem;
-  font-weight: 600;
-  border-radius: 999px;
-  padding: 0.35rem 0.85rem;
-  cursor: pointer;
-}
-
-.chip:hover {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.synopsis p {
-  margin: 0;
-  line-height: 1.65;
-  color: var(--text);
-}
-
-.synopsis {
-  margin-bottom: 1.5rem;
 }
 
 .dialog__nav {
@@ -282,13 +244,7 @@ defineEmits<{
 
 @media (max-width: 680px) {
   .dialog {
-    grid-template-columns: 1fr;
     padding: 1.25rem;
-  }
-
-  .dialog__cover {
-    width: min(260px, 100%);
-    margin: 0 auto;
   }
 }
 </style>
