@@ -1,31 +1,34 @@
-# My Comic Book Collection
+# Biblioteca Particular — Casa dos Gatos e Livros
 
 A Vue 3 + Vite + TypeScript showcase for a personal comic book collection,
 deployed to GitHub Pages via GitHub Actions
 (`.github/workflows/deploy.yml`) on every push to `main`.
 
-The home page is a responsive, gallery-style grid of comic covers. Visitors
-can search and filter by publisher, series, character, and release decade
-(plus sorting), and click a comic for a large-cover detail view with full
-metadata. Detail views are linkable via the URL hash, e.g. `#comic=spawn-1`.
+The home page is a responsive list of the library's **title, author and
+edition (volume)**, with the row's colour stripe representing its genres.
+Visitors can search and filter by publisher, series, type (Mangá, Livro,
+Novel) and genre (plus sorting), and click an item for a detail view with its
+metadata. Detail views are linkable via the URL hash, e.g.
+`#comic=one-piece-1`.
 
-> The collection currently uses realistic **mock data with generated
-> placeholder covers** (18 issues). See "Adding the real collection" below.
+Genres are represented by colours defined in `src/data/genres.ts` (for
+example black for horror, red for fiction and blue for magical realism).
+The row stripe and detail-view genre chips use each genre's colour, and the
+legend lets visitors filter by colour.
 
-## Adding the real collection
+## Updating the library data
 
-All content lives in one file — no component changes are needed:
+The real collection lives in `Controle da Biblioteca.csv` (Windows-1252,
+`;` separated). `src/data/comics.ts` is generated from it by
+`scripts/import-library.mjs`:
 
-1. Edit `src/data/comics.ts`: replace (or extend) the `comics` array,
-   keeping the same fields (`title`, `issue`, `series`, `publisher`,
-   `characters`, `releaseDate` as `YYYY-MM-DD`, `writer`, `artist`,
-   `synopsis`, `condition`, `palette`).
-2. For real cover artwork, put images in `public/covers/` and set each
-   comic's `coverImage`, e.g. `coverImage: '/covers/spawn-1.jpg'`
-   (local paths are automatically prefixed with the GitHub Pages base path;
-   external `http(s)://` URLs also work). If `coverImage` is omitted, the
-   generated placeholder cover is shown.
-3. Filters, search, counts, and the grid update automatically from the data.
+1. Edit `Controle da Biblioteca.csv`.
+2. If a new series is added, add its genres to `SERIES_GENRES` in
+   `scripts/import-library.mjs` (genre ids come from `src/data/genres.ts`).
+3. Run `npm run import-library` to regenerate `src/data/comics.ts`.
+
+Filters, search, counts, colour legend, and the list update automatically from
+the generated data.
 
 ## Recommended IDE Setup
 
