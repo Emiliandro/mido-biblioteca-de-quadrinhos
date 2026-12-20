@@ -1,11 +1,13 @@
 :root {
-  --bg: #141210;
-  --panel: #201d19;
-  --panel-deep: #171410;
-  --border: #38322a;
-  --text: #f3ede2;
-  --text-muted: #a79d8d;
-  --accent: #f2b441;
+  /* Warm book-paper palette drawn from the logo: cream, ink and olive green */
+  --bg: #f2ecdd;
+  --panel: #fbf8f0;
+  --panel-deep: #ebe3d0;
+  --border: #d5cab3;
+  --text: #22211c;
+  --text-muted: #6f6859;
+  --accent: #5c7247;
+  --shadow: 0 10px 28px rgb(74 58 34 / 0.12);
 }
 
 *,
@@ -15,7 +17,7 @@
 }
 
 html {
-  color-scheme: dark;
+  color-scheme: light;
 }
 
 body {
